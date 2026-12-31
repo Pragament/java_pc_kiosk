@@ -62,7 +62,7 @@ A Java-based system designed to manage and control application usage in school/c
 
 1. User defines restrictions using CLI commands
 2. Configuration is stored in `policy.json`. Only the programs listed there are
-   closed, by their exact file name. A new file lists Microsoft Edge (`msedge.exe`)
+   closed, by their exact file name. A new file lists nothing
 3. Process monitoring engine starts execution
 4. System continuously checks running processes
 5. If a blocked application is detected, it is terminated immediately
@@ -131,6 +131,8 @@ The background agent logs PC activity. Student usage is started from the CLI.
    Continue with [application policy visibility](supabase/migrations/20261127000300_app_policy_visibility.sql),
    [foreground duration](supabase/migrations/20261127000400_foreground_duration.sql), and
    [website policy](supabase/migrations/20261127000500_website_policy.sql), in that order.
+   Then apply [Linux app names](supabase/migrations/20261230000000_linux_app_names.sql) and
+   [the class app setting](supabase/migrations/20261230000100_class_app_mode.sql).
    Run [the deployed schema checks](supabase/verify-deployed-kiosk.sql) after
    all three migrations. Expect five passing checks. These checks inspect privileges
    and RLS metadata. Complete the live sign-in and activity checks below as well.
@@ -287,7 +289,10 @@ purged. Verify a second teacher sees only their own class and cache.
 1. Add the dashboard's exact URL to Supabase Auth redirect URLs and configure
    password-reset email delivery. Provision teacher profiles as described above.
 2. In the dashboard, expand **Class sessions and application control**, create
-   a class, and start a session. The class picker uses the class name. Each
+   a class, and start a session. **Apps at the start** decides how each session of
+   the class begins: all apps allowed (the default), or the listed apps blocked
+   until the teacher allows them. This includes Microsoft Edge. The class picker
+   uses the class name. Each
    session displays a separate join code valid for up to three hours.
 3. Before students join, have an administrator enroll the managed computers
    for the class. Look up the class in `public.kiosk_classes`, then add its

@@ -16,6 +16,18 @@ public class ManagedClassTest extends TestCase {
                 "{\"mode\":\"" + mode + "\",\"blocked\":" + names + "}"), windows, blocked);
     }
 
+    public void testNewClassAllowsAllAppsUntilTheTeacherBlocksOne() throws Exception {
+        for (boolean windows : new boolean[] {true, false}) {
+            assertEquals("APPLIED", apply("BLOCKLIST", "[]", windows));
+            assertTrue(blocked.isEmpty());
+            assertEquals("APPLIED", apply("BLOCKLIST", "[\"msedge.exe\"]", windows));
+            assertEquals(Set.of("msedge.exe"), blocked);
+            blocked.clear();
+            assertEquals("APPLIED", ManagedClass.applyRules(new ObjectMapper().readTree("{\"blocked\":[]}"), windows, blocked));
+            assertTrue("no setting counts as all allowed", blocked.isEmpty());
+        }
+    }
+
     public void testBlockListWithNamesOfBothSystems() throws Exception {
         String names = "[\"firefox.exe\",\"notepad.exe\",\"gedit\"]";
         assertEquals("APPLIED", apply("BLOCKLIST", names, false));

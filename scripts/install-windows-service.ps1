@@ -73,13 +73,13 @@ try {
 }
 foreach ($dir in $newDir, $oldDir) { Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue }
 
-# 4. Create the default LOCKED policy.json, unless there is one already
+# 4. Create a policy.json that blocks nothing, unless there is one already
 $policyFile = Join-Path $installDir "policy.json"
 if (-not (Test-Path $policyFile)) {
-    Write-Host "[3/4] Writing default LOCKED policy (blocking msedge.exe)..." -ForegroundColor Yellow
+    Write-Host "[3/4] Writing the default policy (no apps blocked)..." -ForegroundColor Yellow
     $defaultPolicy = @{
         mode = "LOCKED"
-        blockedApps = @("msedge.exe")
+        blockedApps = @()
         blockedSites = @()
     } | ConvertTo-Json -Depth 3
     Set-Content -Path $policyFile -Value $defaultPolicy -Encoding UTF8
@@ -124,7 +124,10 @@ if (-not $running) {
     throw "The files are installed in $installDir, but the kiosk did not start. Check the task $name in Task Scheduler."
 }
 
-try { $blocked = (Get-Content -Raw $policyFile | ConvertFrom-Json).blockedApps -join ', ' }
+try {
+    $blocked = (Get-Content -Raw $policyFile | ConvertFrom-Json).blockedApps -join ', '
+    if (-not $blocked) { $blocked = "nothing" }
+}
 catch { $blocked = "policy.json cannot be read, please check it" }
 Write-Host "=========================================================" -ForegroundColor Cyan
 Write-Host " Installation Completed Successfully!                     " -ForegroundColor Cyan

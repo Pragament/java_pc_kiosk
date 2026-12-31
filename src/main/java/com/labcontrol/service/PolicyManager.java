@@ -17,11 +17,10 @@ public class PolicyManager {
         this.file = file;
     }
 
-    /** A new policy file blocks Edge. Whoever manages the PC can take it off the list. */
+    /** A new policy file blocks nothing. In a class, the teacher decides. */
     public Policy createDefaultPolicy() {
         Policy policy = new Policy();
         policy.mode = "LOCKED";
-        policy.blockedApps.add("msedge.exe");
         save(policy);
         return policy;
     }

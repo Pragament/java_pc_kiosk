@@ -17,6 +17,7 @@ Check deployed definitions and grants before applying or repeating any migration
 | `20261127000300` | Change the `app_mode` default on `kiosk_private.class_sessions` to `ALLOWLIST` for future sessions. Create owner-scoped `public.kiosk_app_rules(uuid)` and grant authenticated execution. |
 | `20261127000400` | Replace `public.record_usage_log(jsonb)` with a duration-aware definition. Preserve the signature and existing execution grants. |
 | `20261127000500` | Create `kiosk_private.website_rules` with RLS and a unique constraint. Create authenticated RPCs `public.kiosk_set_website_rule(uuid,uuid,text,boolean)`, `public.kiosk_website_rules(uuid)`, and `public.kiosk_device_website_rules(uuid)`. |
+| `20261230000100` | Add `app_mode` to `public.kiosk_classes`, `BLOCKLIST` (all apps allowed) for old and new classes. Replace `public.kiosk_create_class(text,text)` with `(text,text,text)`, whose third value is optional. `public.kiosk_start_class(text)` starts a session with the setting of its class. |
 
 The website setter increments the kiosk session policy version and upserts a
 website rule when called by the class owner. Applying these files requires

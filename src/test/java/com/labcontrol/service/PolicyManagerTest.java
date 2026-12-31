@@ -35,12 +35,12 @@ public class PolicyManagerTest extends TestCase {
                 load("{\"mode\":\"LOCKED\",\"blockedApps\":[\"notepad.exe\"],\"blockedSites\":[]}").blockedApps);
     }
 
-    public void testANewFileBlocksEdgeUntilItIsRemoved() {
+    public void testANewFileBlocksNothingAndKeepsWhatIsAdded() {
         PolicyManager manager = new PolicyManager(file.toFile());
         Policy policy = manager.load();
-        assertEquals(List.of("msedge.exe"), policy.blockedApps);
-        policy.blockedApps.clear();
+        assertEquals(List.of(), policy.blockedApps);
+        policy.blockedApps.add("msedge.exe");
         manager.save(policy);
-        assertEquals(List.of(), manager.load().blockedApps);
+        assertEquals(List.of("msedge.exe"), manager.load().blockedApps);
     }
 }
