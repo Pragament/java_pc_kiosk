@@ -20,9 +20,7 @@ import java.util.concurrent.TimeUnit;
 record PcRegistration(String pcName, String key) {
     /** One file for all accounts of the PC. On Windows only an administrator can write it. */
     static Path defaultFile() {
-        String programData = System.getenv("ProgramData");
-        return (programData == null ? Path.of(System.getProperty("user.home"), ".kiosk")
-                : Path.of(programData, "LabControlStudentAgent")).resolve("pc.properties");
+        return KioskFolder.path().resolve("pc.properties");
     }
 
     /** Returns null if this PC is not registered with this server yet. */

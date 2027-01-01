@@ -1,8 +1,7 @@
 package com.labcontrol.cli;
 
 import com.labcontrol.engine.ManagedClass;
-import com.labcontrol.service.StudentSignIn;
-import com.labcontrol.service.SupabaseService;
+import com.labcontrol.engine.StudentDoor;
 
 import javax.swing.*;
 import java.awt.*;
@@ -14,7 +13,7 @@ import java.util.List;
 
 public final class StudentKioskWindow {
     private final OneWindow only;
-    private final ManagedClass kiosk = new ManagedClass();
+    private final StudentDoor kiosk;
     private final JFrame window = new JFrame("Lab Control Student Kiosk");
     private final JLabel status = new JLabel("No active class");
     private final Font usualFont = status.getFont();
@@ -29,8 +28,9 @@ public final class StudentKioskWindow {
     private final JPasswordField repeat = new JPasswordField(20);
     private final JButton join = new JButton("Sign in");
 
-    public StudentKioskWindow(OneWindow only) {
+    public StudentKioskWindow(OneWindow only, StudentDoor kiosk) {
         this.only = only;
+        this.kiosk = kiosk;
     }
 
     public void show() {
@@ -89,7 +89,6 @@ public final class StudentKioskWindow {
         bringBack();
     }
 
-    private final SupabaseService service = SupabaseService.shared();
     private final JPanel pages = new JPanel(new CardLayout());
     private final JTextField pcNumber = new JTextField(20);
     private final JButton register = new JButton("Save number");
@@ -97,10 +96,10 @@ public final class StudentKioskWindow {
 
     /** Without a number the PC cannot join a class, so the window asks for it first. */
     private void showPage() {
-        boolean needsNumber = service.needsPcNumber();
+        boolean needsNumber = kiosk.needsPcNumber();
         ((CardLayout) pages.getLayout()).show(pages, needsNumber ? "number" : "join");
         window.setTitle(needsNumber ? "Lab Control Student Kiosk"
-                : "Lab Control Student Kiosk - PC " + service.computerName());
+                : "Lab Control Student Kiosk - PC " + kiosk.pcName());
     }
 
     private void registerPc() {
@@ -110,7 +109,7 @@ public final class StudentKioskWindow {
         Thread worker = new Thread(() -> {
             String result;
             try {
-                result = "This is PC " + service.registerPc(number) + ".";
+                result = "This is PC " + kiosk.registerPc(number) + ".";
             } catch (IOException e) {
                 result = e.getMessage();
             } catch (InterruptedException e) {
@@ -204,19 +203,13 @@ public final class StudentKioskWindow {
         Thread worker = new Thread(() -> {
             String result = null;
             try {
-                StudentSignIn student = new StudentSignIn(service);
-                String token = byPassword ? student.withPassword(number, secret)
-                        : setPassword ? student.setPassword(number, phoneNumber, pin, secret)
-                        : student.withClassPin(number, phoneNumber, pin);
-                try {
-                    List<ManagedClass.OpenClass> open = kiosk.joinSignedIn(token, null);
-                    if (!open.isEmpty()) {
-                        String chosen = chooseClass(open);
-                        if (chosen == null) result = "Not joined. Sign in again to choose a class.";
-                        else if (!kiosk.joinSignedIn(token, chosen).isEmpty()) result = "This class is not open any more.";
-                    }
-                } finally {
-                    student.end(token);
+                StudentDoor.Details details = new StudentDoor.Details(byPassword ? StudentDoor.Way.PASSWORD
+                        : setPassword ? StudentDoor.Way.NEW_PASSWORD : StudentDoor.Way.CLASS_PIN, number, phoneNumber, pin, secret);
+                List<ManagedClass.OpenClass> open = kiosk.signIn(details, null);
+                if (!open.isEmpty()) {
+                    String chosen = chooseClass(open);
+                    if (chosen == null) result = "Not joined. Sign in again to choose a class.";
+                    else if (!kiosk.signIn(details, chosen).isEmpty()) result = "This class is not open any more.";
                 }
             } catch (IOException e) {
                 result = e.getMessage();
@@ -266,6 +259,6 @@ public final class StudentKioskWindow {
 
     private String currentStatus() {
         String name = kiosk.studentName();
-        return (name == null ? "" : name + ": ") + kiosk.sessionStatus();
+        return (name == null ? "" : name + ": ") + kiosk.status();
     }
 }

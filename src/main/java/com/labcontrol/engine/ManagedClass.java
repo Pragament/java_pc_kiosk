@@ -1,6 +1,7 @@
 package com.labcontrol.engine;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.labcontrol.service.KioskFolder;
 import com.labcontrol.service.SupabaseService;
 
 import java.io.IOException;
@@ -41,7 +42,7 @@ public final class ManagedClass implements AutoCloseable {
     private final SupabaseService service = SupabaseService.shared();
     private final ScheduledExecutorService heartbeat = scheduler("ClassPolicyHeartbeat");
     private final ScheduledExecutorService monitoring = scheduler("ClassProcessMonitor");
-    private final String user = ProcessHandle.current().info().user().orElse("");
+    private final Surroundings surroundings;
     /** Seconds until the next check of the class rules. */
     private static final int CHECK = 120, AFTER_CHANGE = 5, AFTER_ERROR = 30;
     private volatile long nextCheck = System.nanoTime();
@@ -71,10 +72,16 @@ public final class ManagedClass implements AutoCloseable {
     private final ScheduledExecutorService titles = scheduler("BrowserTitles");
 
     public ManagedClass() {
-        String pairing = System.getenv("KIOSK_BROWSER_TOKEN");
-        if (pairing != null && pairing.matches("[A-Za-z0-9_-]{32,128}")) {
-            browser = new BridgePort(() -> new BrowserBridge(pairing, this::browserPolicy, this::browserEvent));
-            titles.scheduleWithFixedDelay(() -> browser.check(WindowsSession.isAtScreen()), 0, 5, TimeUnit.SECONDS);
+        this(new Surroundings.OwnAccount(), Map.of());
+    }
+
+    ManagedClass(Surroundings surroundings, Map<String, BrowserBridge.Request> requests) {
+        this.surroundings = surroundings;
+        String pairing = KioskFolder.pairingCode();
+        if (pairing != null) {
+            browser = new BridgePort(() -> new BrowserBridge(pairing, this::browserPolicy, this::browserEvent,
+                    surroundings::isAtScreen, requests));
+            titles.scheduleWithFixedDelay(() -> browser.check(surroundings.isAtScreen()), 0, 5, TimeUnit.SECONDS);
         }
         heartbeat.scheduleWithFixedDelay(() -> { if (System.nanoTime() - nextCheck >= 0) refresh(); }, 0, 5, TimeUnit.SECONDS);
         monitoring.scheduleWithFixedDelay(this::scan, 0, 2, TimeUnit.SECONDS);
@@ -97,7 +104,7 @@ public final class ManagedClass implements AutoCloseable {
         if (browser != null && extension.isSilent()) {
             return "Your pages are not being saved: the kiosk extension in the browser does not answer. Tell your teacher.";
         }
-        String noTime = AppControl.timeInFrontUnavailable();
+        String noTime = surroundings.inFrontUnavailable();
         return "Class active. Monitoring and restrictions are running." + (noTime == null ? "" : " " + noTime);
     }
 
@@ -124,6 +131,14 @@ public final class ManagedClass implements AutoCloseable {
         }
         begin(joined, joined.path("admission_number").asText(), joined.path("name").asText());
         return List.of();
+    }
+
+    /** Joins the class of this PC without a student. Returns false while its teacher has not started it. */
+    boolean joinAsPc(String code) throws IOException, InterruptedException {
+        JsonNode joined = service.control("kiosk_join_pc", Map.of("p_class", code, "p_join", true));
+        if (joined.path("waiting").asBoolean()) return false;
+        begin(joined, joined.path("admission_number").asText(), joined.path("name").asText());
+        return true;
     }
 
     /** The name of the student in the class, from the school's list, or null. */
@@ -242,7 +257,7 @@ public final class ManagedClass implements AutoCloseable {
     private synchronized Map<String, ?> browserPolicy() {
         extension.heard();
         // Right after "Switch user" the browser of the other account can still reach this kiosk.
-        if (!WindowsSession.isAtScreen() || student == null || rules == null || websites == null) return Map.of("leaseMs", 0);
+        if (!surroundings.isAtScreen() || student == null || rules == null || websites == null) return Map.of("leaseMs", 0);
         long lease = TimeUnit.NANOSECONDS.toMillis(rules.deadline() - System.nanoTime());
         if (lease <= 0) return Map.of("leaseMs", 0);
         return Map.of("leaseMs", lease, "session", student.id(), "rules", websites);
@@ -316,7 +331,7 @@ public final class ManagedClass implements AutoCloseable {
         Student current = student;
         Rules currentRules = rules;
         if (current == null || currentRules == null || System.nanoTime() >= currentRules.deadline()
-                || user.isBlank() || !AppControl.isSupported()) {
+                || !AppControl.isSupported()) {
             synchronized (this) { finishFocus(System.currentTimeMillis()); }
             closeAlwaysBlocked();
             return;
@@ -329,7 +344,7 @@ public final class ManagedClass implements AutoCloseable {
                 String name = managedName(process);
                 if (name == null) return;
                 if (!currentRules.blocked().contains(name)) {
-                    open.add(name);
+                    if (surroundings.counts(process)) open.add(name);
                     return;
                 }
                 String app = UsageMonitor.getFriendlyAppName(name);
@@ -350,7 +365,7 @@ public final class ManagedClass implements AutoCloseable {
         } catch (RuntimeException e) {
             System.err.println("Unable to inspect managed applications.");
         }
-        if (AppControl.timeInFrontUnavailable() == null) {
+        if (surroundings.inFrontUnavailable() == null) {
             sampleForeground(current, currentRules);
         } else {
             // Without the window in front, a browser that is open must do.
@@ -361,7 +376,7 @@ public final class ManagedClass implements AutoCloseable {
 
     /** Without a class nothing is logged and nothing is sent. */
     private void closeAlwaysBlocked() {
-        if (alwaysBlocked.isEmpty() || user.isBlank() || !AppControl.isSupported()) return;
+        if (alwaysBlocked.isEmpty() || !AppControl.isSupported()) return;
         try (var processes = ProcessHandle.allProcesses()) {
             processes.filter(process -> {
                 String name = managedName(process);
@@ -388,7 +403,7 @@ public final class ManagedClass implements AutoCloseable {
 
     private String managedName(ProcessHandle process) {
         var metadata = process.info();
-        if (!user.equalsIgnoreCase(metadata.user().orElse("")) || metadata.command().isEmpty()) return null;
+        if (metadata.command().isEmpty() || !surroundings.watches(process)) return null;
         String other = AlwaysBlocked.onLinux(metadata.command().get(), metadata.arguments().orElse(new String[0]));
         if (!AppControl.isWindows() && alwaysBlocked.contains(other)) return other;
         return RunningApps.name(process)
@@ -400,8 +415,7 @@ public final class ManagedClass implements AutoCloseable {
         long now = System.currentTimeMillis();
         String process = null;
         try {
-            process = ProcessHandle.of(AppControl.isWindows()
-                    ? WindowsForeground.processId() : X11Foreground.processId()).map(this::managedName).orElse(null);
+            process = ProcessHandle.of(surroundings.inFront()).map(this::managedName).orElse(null);
             if (process != null && currentRules.blocked().contains(process)) process = null;
         } catch (RuntimeException | LinkageError e) {
             finishFocus(now);

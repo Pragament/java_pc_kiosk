@@ -210,10 +210,35 @@ stops a running kiosk, replaces the program and keeps `policy.json`.
 .\scripts\install-windows-service.ps1
 ```
 
+### Two modes, and the kiosk as a service
+
+For a lab, the kiosk runs as a service of the system: `--service`, as SYSTEM on Windows and as root on Linux. It
+records, closes other browsers, keeps the offline queue and talks to Supabase. A student without administrator
+rights cannot end it. In the student's session runs only `--session`. It can be ended, but the lab setup starts it
+again, and recording goes on without it. Only the time in each app needs it, because a service cannot see which
+window is in front.
+
+An administrator chooses the mode in `%ProgramData%\LabControlStudentAgent\mode.properties`. Only administrators
+may change that folder.
+
+| `mode.properties` | What the student sees | Records carry |
+| --- | --- | --- |
+| `MODE=visible`, or no file | The sign-in window: class PIN, admission number and phone, or a password | Name and admission number |
+| `MODE=silent` and `CLASS_CODE=1A2B3C4D` | No window | "PC" and the number of the PC |
+
+In both modes pages are recorded only while the teacher has the class open. A silent PC notices the start of its
+class within 2 minutes. The class code is the first 8 characters of the class's id. Students should be told that
+their use is recorded, above all in silent mode.
+
+Silent mode needs the migration [silent PC](supabase/migrations/20270101000000_silent_pc.sql). `--check-class
+1A2B3C4D` shows which class a code belongs to. On Windows `KioskService.exe` in the program's folder is the
+service; `KioskSession.exe` is the part for the session, without a console window. `--student` still runs everything
+in the student's account, for a trial without the service.
+
 ### Apps that are always blocked
 
 `%ProgramData%\LabControlStudentAgent\always-blocked.txt` (Linux: `~/.kiosk/always-blocked.txt`) lists
-apps that `--student` closes from its start on, also before a student signs in: one name per line, for example
+apps that the kiosk closes from its start on, also before a student signs in: one name per line, for example
 `chrome.exe`. It also knows browsers that the teacher's rules don't, such as `vivaldi.exe` and `iexplore.exe`.
 Never put `msedge.exe` there. Only administrators should be able to change the file. During a class the teacher's rules are added.
 Without a class nothing is logged and nothing is sent. Without the file nothing is blocked before a class.

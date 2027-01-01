@@ -23,7 +23,12 @@ New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 # 3. Create bundled runtime app-image using jpackage
 Write-Host "[2/2] Running jpackage to bundle Java runtime & application..." -ForegroundColor Yellow
 
+# The part in the student's session starts without a console window.
+$sessionLauncher = "target\KioskSession.properties"
+Set-Content $sessionLauncher "arguments=--session", "win-console=false" -Encoding ascii
+
 & jpackage --name "LabControlStudentAgent" `
+           --add-launcher "KioskSession=$sessionLauncher" `
            --app-version "1.0.0" `
            --input "target" `
            --main-jar "LabControlStudentAgent-1.0.0.jar" `
@@ -40,6 +45,11 @@ if ($LASTEXITCODE -eq 0) {
     Write-Error "jpackage failed with exit code $LASTEXITCODE"
     exit $LASTEXITCODE
 }
+
+# The Windows service that keeps the kiosk running. Its compiler comes with every Windows.
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /r:System.ServiceProcess.dll `
+    "/out:$distDir\LabControlStudentAgent\KioskService.exe" windows\KioskService.cs
+if ($LASTEXITCODE -ne 0) { Write-Error "The Windows service could not be compiled."; exit 1 }
 
 # 4. Write .bat launcher scripts inside distDir
 $installBatContent = @"

@@ -1,5 +1,7 @@
 package com.labcontrol.engine;
 
+import com.labcontrol.service.KioskFolder;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -43,9 +45,7 @@ final class AlwaysBlocked {
 
     /** On Windows only administrators can change this folder. */
     static Path defaultFile() {
-        String shared = System.getenv("ProgramData");
-        return shared == null ? Path.of(System.getProperty("user.home"), ".kiosk", "always-blocked.txt")
-                : Path.of(shared, "LabControlStudentAgent", "always-blocked.txt");
+        return KioskFolder.path().resolve("always-blocked.txt");
     }
 
     /** Without a file nothing is blocked before a class. Names the kiosk does not know are skipped. */

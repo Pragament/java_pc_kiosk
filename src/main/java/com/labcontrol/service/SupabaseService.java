@@ -45,6 +45,11 @@ public final class SupabaseService {
     private static final String VERSION = "1.0.0";
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    private static volatile boolean asService;
+
+    /** Records wait in the folder of the system, not in the one of an account. Before the first use of shared(). */
+    public static void runAsService() { asService = true; }
+
     private static final class Shared {
         private static final SupabaseService INSTANCE = new SupabaseService(loadConfiguration());
     }
@@ -216,7 +221,8 @@ public final class SupabaseService {
                 throw new IllegalArgumentException();
             }
             String localAppData = System.getenv("LOCALAPPDATA");
-            Path base = localAppData == null ? Path.of(System.getProperty("user.home"), ".kiosk")
+            Path base = asService ? KioskFolder.privateFolder()
+                    : localAppData == null ? Path.of(System.getProperty("user.home"), ".kiosk")
                     : Path.of(localAppData, "LabControlStudentAgent");
             UUID scope = UUID.nameUUIDFromBytes((origin.getHost() + "|" + (email.isBlank() ? "registered-pc" : email)).getBytes(StandardCharsets.UTF_8));
             return new Configuration(origin, key, email, password, base.resolve("pending").resolve(scope.toString()),
